@@ -1,0 +1,8 @@
+.env
+*.verdicts.jsonl
+*.exe
+/bin/
+
+# Local publishing materials
+/linkedin.md
+/github.sh

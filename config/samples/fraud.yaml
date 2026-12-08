@@ -1,0 +1,26 @@
+# Serve whatever the 'champion' alias points at, and try the 'challenger' on 10% of the pods.
+apiVersion: modelship.dev/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: fraud
+  namespace: ml
+spec:
+  image: ghcr.io/acme/model-server:1.4
+  model:
+    name: fraud
+    alias: champion
+  port: 8080
+  healthPath: /healthz
+  replicas:
+    min: 2
+    max: 6
+    targetCPUUtilization: 70
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {memory: 2Gi}
+  canary:
+    model:
+      name: fraud
+      alias: challenger
+    percent: 10
+    progressDeadlineSeconds: 300

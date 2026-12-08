@@ -1,0 +1,345 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.16.5
+  name: modeldeployments.modelship.dev
+spec:
+  group: modelship.dev
+  names:
+    kind: ModelDeployment
+    listKind: ModelDeploymentList
+    plural: modeldeployments
+    shortNames:
+    - md
+    singular: modeldeployment
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.resolvedVersion
+      name: Version
+      type: string
+    - jsonPath: .status.canaryVersion
+      name: Canary
+      type: string
+    - jsonPath: .status.readyReplicas
+      name: Ready
+      type: integer
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: ModelDeployment serves one registered model version, optionally
+          with a canary.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: ModelDeploymentSpec describes a served model.
+            properties:
+              canary:
+                description: Canary, when set, runs a candidate version alongside
+                  the stable one.
+                properties:
+                  model:
+                    description: Model is the candidate version.
+                    properties:
+                      alias:
+                        description: |-
+                          Alias follows a registry alias, for example "champion". When the alias
+                          moves to another version the operator rolls the Deployment forward.
+                        type: string
+                      name:
+                        description: Name of the registered model.
+                        minLength: 1
+                        type: string
+                      version:
+                        description: Version pins an exact registry version, for example
+                          "7".
+                        type: string
+                    required:
+                    - name
+                    type: object
+                    x-kubernetes-validations:
+                    - message: set exactly one of version and alias
+                      rule: has(self.version) != has(self.alias)
+                  percent:
+                    default: 10
+                    description: Percent of pods, and so roughly of traffic, that
+                      serve the candidate.
+                    format: int32
+                    maximum: 50
+                    minimum: 1
+                    type: integer
+                  progressDeadlineSeconds:
+                    default: 180
+                    description: ProgressDeadlineSeconds is how long the candidate
+                      has to get a pod ready before it is rolled back.
+                    format: int32
+                    minimum: 10
+                    type: integer
+                required:
+                - model
+                type: object
+              healthPath:
+                default: /healthz
+                description: HealthPath is the HTTP path used for readiness and liveness
+                  probes.
+                type: string
+              image:
+                description: Image of the serving container. It must listen on Port
+                  and answer HealthPath.
+                minLength: 1
+                type: string
+              model:
+                description: Model to serve. The operator resolves it against the
+                  registry configured on the operator.
+                properties:
+                  alias:
+                    description: |-
+                      Alias follows a registry alias, for example "champion". When the alias
+                      moves to another version the operator rolls the Deployment forward.
+                    type: string
+                  name:
+                    description: Name of the registered model.
+                    minLength: 1
+                    type: string
+                  version:
+                    description: Version pins an exact registry version, for example
+                      "7".
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: set exactly one of version and alias
+                  rule: has(self.version) != has(self.alias)
+              port:
+                default: 8080
+                description: Port the serving container listens on.
+                format: int32
+                maximum: 65535
+                minimum: 1
+                type: integer
+              replicas:
+                default:
+                  max: 3
+                  min: 1
+                  targetCPUUtilization: 70
+                description: Replicas bounds autoscaling of the stable version.
+                properties:
+                  max:
+                    default: 3
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  min:
+                    default: 1
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  targetCPUUtilization:
+                    default: 70
+                    description: TargetCPUUtilization is the average CPU, as a percentage
+                      of the request, that the autoscaler aims for.
+                    format: int32
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                type: object
+                x-kubernetes-validations:
+                - message: min must not exceed max
+                  rule: self.min <= self.max
+              resources:
+                description: Resources of the serving container. Set CPU requests,
+                  or CPU-based autoscaling has nothing to measure.
+                properties:
+                  claims:
+                    description: |-
+                      Claims lists the names of resources, defined in spec.resourceClaims,
+                      that are used by this container.
+
+                      This is an alpha field and requires enabling the
+                      DynamicResourceAllocation feature gate.
+
+                      This field is immutable. It can only be set for containers.
+                    items:
+                      description: ResourceClaim references one entry in PodSpec.ResourceClaims.
+                      properties:
+                        name:
+                          description: |-
+                            Name must match the name of one entry in pod.spec.resourceClaims of
+                            the Pod where this field is used. It makes that resource available
+                            inside a container.
+                          type: string
+                        request:
+                          description: |-
+                            Request is the name chosen for a request in the referenced claim.
+                            If empty, everything from the claim is made available, otherwise
+                            only the result of this request.
+                          type: string
+                      required:
+                      - name
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  limits:
+                    additionalProperties:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
+                    description: |-
+                      Limits describes the maximum amount of compute resources allowed.
+                      More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                    type: object
+                  requests:
+                    additionalProperties:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
+                    description: |-
+                      Requests describes the minimum amount of compute resources required.
+                      If Requests is omitted for a container, it defaults to Limits if that is explicitly specified,
+                      otherwise to an implementation-defined value. Requests cannot exceed Limits.
+                      More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                    type: object
+                type: object
+            required:
+            - image
+            - model
+            type: object
+          status:
+            description: ModelDeploymentStatus is what the operator observed.
+            properties:
+              canaryReadyReplicas:
+                format: int32
+                type: integer
+              canaryStartedAt:
+                description: CanaryStartedAt is when the current candidate was first
+                  deployed; the progress deadline counts from here.
+                format: date-time
+                type: string
+              canaryUnhealthySince:
+                description: |-
+                  CanaryUnhealthySince is when the candidate last had no ready pod. The deadline counts from here, so a
+                  healthy candidate that restarts briefly is not rolled back. It is cleared as soon as a pod is ready.
+                format: date-time
+                type: string
+              canaryVersion:
+                description: CanaryVersion is the candidate currently running, if
+                  any.
+                type: string
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: ObservedGeneration is the spec generation the status
+                  describes.
+                format: int64
+                type: integer
+              phase:
+                description: Phase summarises the state; see the Phase constants.
+                type: string
+              readyReplicas:
+                description: ReadyReplicas of the stable Deployment.
+                format: int32
+                type: integer
+              resolvedURI:
+                type: string
+              resolvedVersion:
+                description: ResolvedVersion and ResolvedURI are the stable model
+                  the pods were told to load.
+                type: string
+              rolledBackVersion:
+                description: RolledBackVersion is a candidate that missed its deadline.
+                  It is not retried until the spec asks for another.
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
